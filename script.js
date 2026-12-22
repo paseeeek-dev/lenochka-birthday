@@ -1,9 +1,8 @@
 /* ============================================================
    ОТКРЫТКА ДЛЯ ЛЕНОЧКИ  ·  script.js
    1) звёздное небо (canvas)        4) зайчики (пиксельная анимация)
-   2) сердце из слов                5) плеер «наш трек»
-   3) торт со свечами               6) появление блоков при скролле
-                                    7) прогресс прокрутки, параллакс неба
+   2) сердце из слов                5) появление блоков при скролле
+   3) торт со свечами               6) прогресс прокрутки, параллакс неба
    ============================================================ */
 (() => {
   'use strict';
@@ -487,190 +486,7 @@
     }
   })();
 
-  /* ---------- 5. НАШ ТРЕК: ПЛЕЕР ---------- */
-  (function initPlayer() {
-    const audio = $('#trackAudio');
-    const box = $('#trackPlayer');
-    const btn = $('#playBtn');
-    const bar = $('#trackBar');
-    const fill = $('#trackFill');
-    const cur = $('#timeCur');
-    const dur = $('#timeDur');
-    const note = $('#trackNote');
-    const fallback = $('#trackFallback');
-    if (!audio || !box || !btn || !bar || !fill) return;
-
-    // Официальный короткий отрывок трека Panchiko — «D>E>A>T>H>M>E>T>A>L» (iTunes / Apple Music).
-    const PREVIEW_SRC = 'https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview211/v4/de/43/b9/de43b986-50df-88d0-aa79-0d04d43524e7/mzaf_14366313128379069706.plus.aac.p.m4a';
-    // Полный трек: положи свой файл в music/panchiko.mp3 и укажи путь здесь.
-    const LOCAL_SRC = '';
-
-    const NOTES = {
-      preview: 'звучит отрывок трека · целиком — в Spotify',
-      local: 'наш трек · нажми play, и пусть этот вечер звучит именно так',
-      error: 'не получилось загрузить трек — послушай его в Spotify',
-    };
-
-    let dragging = false, dragRatio = 0, raf = 0;
-
-    const fmt = (sec) => {
-      if (!isFinite(sec) || sec < 0) sec = 0;
-      const s = Math.floor(sec);
-      return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
-    };
-
-    function setProgress(k) {
-      k = clamp(k, 0, 1);
-      fill.style.transform = 'scaleX(' + k.toFixed(4) + ')';
-      bar.style.setProperty('--p', k.toFixed(4));
-      bar.setAttribute('aria-valuenow', String(Math.round(k * 100)));
-    }
-
-    function paint() {
-      const d = audio.duration;
-      if (!isFinite(d) || d <= 0) return;
-      if (dragging) return;
-      const k = clamp(audio.currentTime / d, 0, 1);
-      setProgress(k);
-      if (cur) cur.textContent = fmt(audio.currentTime);
-      bar.setAttribute('aria-valuetext', fmt(audio.currentTime) + ' из ' + fmt(d));
-    }
-
-    function frame() {
-      paint();
-      if (!audio.paused) raf = requestAnimationFrame(frame);
-    }
-
-    function setPlaying(on) {
-      box.classList.toggle('is-playing', on);
-      btn.setAttribute('aria-label', on ? 'Поставить трек на паузу' : 'Включить трек');
-      btn.setAttribute('aria-pressed', String(on));
-    }
-
-    function markUnavailable() {
-      cancelAnimationFrame(raf);
-      setPlaying(false);
-      box.classList.add('is-unavailable');
-      btn.disabled = true;
-      if (note) note.textContent = NOTES.error;
-      if (fallback) fallback.hidden = false;
-    }
-
-    /* --- загрузка источника --- */
-    if (!LOCAL_SRC && fallback) fallback.hidden = false; // полный трек — в Spotify
-    audio.src = LOCAL_SRC || PREVIEW_SRC;
-    audio.load();
-
-    audio.addEventListener('loadedmetadata', () => {
-      if (dur) dur.textContent = fmt(audio.duration);
-      if (cur) cur.textContent = '0:00';
-      setProgress(0);
-      paint();
-      if (note) note.textContent = LOCAL_SRC ? NOTES.local : NOTES.preview;
-    });
-    audio.addEventListener('error', markUnavailable);
-    audio.addEventListener('play', () => {
-      setPlaying(true);
-      cancelAnimationFrame(raf);
-      raf = requestAnimationFrame(frame);
-    });
-    audio.addEventListener('pause', () => {
-      setPlaying(false);
-      cancelAnimationFrame(raf);
-      paint();
-    });
-    audio.addEventListener('ended', () => {
-      setPlaying(false);
-      cancelAnimationFrame(raf);
-      if (cur) cur.textContent = fmt(audio.duration);
-      setProgress(1);
-    });
-    audio.addEventListener('seeked', paint);
-
-    /* --- play / pause --- */
-    btn.addEventListener('click', () => {
-      if (box.classList.contains('is-unavailable')) return;
-      if (audio.paused) {
-        if (audio.ended) audio.currentTime = 0;
-        const p = audio.play();
-        if (p && typeof p.catch === 'function') {
-          p.catch((err) => {
-            if (err && err.name !== 'NotAllowedError' && err.name !== 'AbortError') markUnavailable();
-          });
-        }
-      } else {
-        audio.pause();
-      }
-    });
-
-    /* --- перемотка: клик, перетаскивание, клавиатура --- */
-    const ratioFrom = (e) => {
-      const r = bar.getBoundingClientRect();
-      return r.width ? clamp((e.clientX - r.left) / r.width, 0, 1) : 0;
-    };
-    const previewRatio = (k) => {
-      setProgress(k);
-      if (isFinite(audio.duration)) {
-        if (cur) cur.textContent = fmt(k * audio.duration);
-        bar.setAttribute('aria-valuetext', fmt(k * audio.duration) + ' из ' + fmt(audio.duration));
-      }
-    };
-
-    bar.addEventListener('pointerdown', (e) => {
-      if (box.classList.contains('is-unavailable') || e.button > 0) return;
-      dragging = true;
-      dragRatio = ratioFrom(e);
-      bar.classList.add('is-dragging');
-      try { bar.setPointerCapture(e.pointerId); } catch (err) { /* не критично */ }
-      previewRatio(dragRatio);
-      e.preventDefault();
-    });
-    bar.addEventListener('pointermove', (e) => {
-      if (!dragging) return;
-      dragRatio = ratioFrom(e);
-      previewRatio(dragRatio);
-    });
-    function finishDrag() {
-      if (!dragging) return;
-      dragging = false;
-      bar.classList.remove('is-dragging');
-      if (isFinite(audio.duration) && audio.duration > 0) {
-        audio.currentTime = Math.min(dragRatio * audio.duration, Math.max(0, audio.duration - 0.05));
-      }
-      paint();
-    }
-    bar.addEventListener('pointerup', finishDrag);
-    bar.addEventListener('pointercancel', finishDrag);
-    window.addEventListener('pointerup', () => { if (dragging) finishDrag(); });
-
-    bar.addEventListener('keydown', (e) => {
-      if (box.classList.contains('is-unavailable')) return;
-      const d = audio.duration;
-      if (!isFinite(d) || d <= 0) return;
-      let handled = true;
-      if (e.key === 'ArrowRight' || e.key === 'ArrowUp') audio.currentTime = Math.min(d, audio.currentTime + 2);
-      else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') audio.currentTime = Math.max(0, audio.currentTime - 2);
-      else if (e.key === 'Home') audio.currentTime = 0;
-      else if (e.key === 'End') audio.currentTime = Math.max(0, d - 0.05);
-      else if (e.key === ' ' || e.key === 'Enter') btn.click();
-      else handled = false;
-      if (handled) { e.preventDefault(); paint(); }
-    });
-
-    /* --- экран блокировки (если браузер поддерживает) --- */
-    if ('mediaSession' in navigator && 'MediaMetadata' in window) {
-      try {
-        navigator.mediaSession.metadata = new MediaMetadata({
-          title: 'D>E>A>T>H>M>E>T>A>L',
-          artist: 'Panchiko',
-        });
-        navigator.mediaSession.setActionHandler('play', () => btn.click());
-        navigator.mediaSession.setActionHandler('pause', () => btn.click());
-      } catch (err) { /* просто без метаданных */ }
-    }
-  })();
-
-  /* ---------- 6. ПОЯВЛЕНИЕ БЛОКОВ ПРИ ПРОКРУТКЕ ---------- */
+  /* ---------- 5. ПОЯВЛЕНИЕ БЛОКОВ ПРИ ПРОКРУТКЕ ---------- */
   (function initReveal() {
     const els = $$('[data-reveal]');
     if (!els.length) return;
@@ -694,7 +510,7 @@
     els.forEach((el) => io.observe(el));
   })();
 
-  /* ---------- 7. ПРОГРЕСС ПРОКРУТКИ И ПАРАЛЛАКС НЕБА ---------- */
+  /* ---------- 6. ПРОГРЕСС ПРОКРУТКИ И ПАРАЛЛАКС НЕБА ---------- */
   (function initScrollFx() {
     const bar = $('#progressBar');
     const topbar = $('.topbar');

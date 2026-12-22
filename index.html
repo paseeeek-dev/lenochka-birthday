@@ -284,31 +284,13 @@
 
         <div class="track" id="track" data-reveal>
           <p class="track__label"><span>наш трек</span></p>
+          <!-- Официальный плеер Bandcamp: играет трек целиком (4:21), без пиратских mp3 -->
           <div class="track__player" id="trackPlayer">
-            <button class="track__btn" id="playBtn" type="button" aria-label="Включить трек">
-              <span class="track__ring" aria-hidden="true"></span>
-              <svg class="track__icon track__icon--play" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M8.2 5.2v13.6a.8.8 0 0 0 1.2.7l11-6.8a.8.8 0 0 0 0-1.4l-11-6.8a.8.8 0 0 0-1.2.7Z" fill="currentColor"/></svg>
-              <svg class="track__icon track__icon--pause" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><rect x="6.5" y="5" width="4" height="14" rx="1.4" fill="currentColor"/><rect x="13.5" y="5" width="4" height="14" rx="1.4" fill="currentColor"/></svg>
-            </button>
-            <div class="track__body">
-              <div class="track__top">
-                <span class="track__title">D&gt;E&gt;A&gt;T&gt;H&gt;M&gt;E&gt;T&gt;A&gt;L</span>
-                <span class="track__artist">Panchiko</span>
-              </div>
-              <div class="track__bar" id="trackBar" role="slider" tabindex="0" aria-label="Позиция трека" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
-                <span class="track__rail"><span class="track__fill" id="trackFill"></span></span>
-                <span class="track__thumb" aria-hidden="true"></span>
-              </div>
-              <div class="track__meta">
-                <span id="timeCur">0:00</span>
-                <span class="track__eq" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
-                <span id="timeDur">0:00</span>
-              </div>
-            </div>
+            <iframe class="track__embed" id="trackEmbed" title="Panchiko — D>E>A>T>H>M>E>T>A>L" width="100%" height="120" scrolling="no" loading="lazy" allow="autoplay; encrypted-media" src="https://bandcamp.com/EmbeddedPlayer/album=272087637/size=large/bgcol=0a0b1f/linkcol=ff8fb1/tracklist=false/artwork=none/track=3603125337/transparent=true/" seamless><a href="https://panchiko.bandcamp.com/album/d-e-a-t-h-m-e-t-a-l">D&gt;E&gt;A&gt;T&gt;H&gt;M&gt;E&gt;T&gt;A&gt;L — Panchiko</a></iframe>
           </div>
-          <p class="track__note" id="trackNote">нажми play — и пусть этот вечер звучит именно так</p>
-          <p class="track__fallback" id="trackFallback" hidden>
-            <a href="https://open.spotify.com/track/0R7BWzdXe7BVtGgFV6jqay" target="_blank" rel="noopener">Послушать целиком в Spotify <span aria-hidden="true">↗</span></a>
+          <p class="track__note" id="trackNote">полная версия · 4:21 — нажми play, и пусть этот вечер звучит именно так</p>
+          <p class="track__fallback" id="trackFallback">
+            <a href="https://open.spotify.com/track/0R7BWzdXe7BVtGgFV6jqay" target="_blank" rel="noopener">Открыть в Spotify <span aria-hidden="true">↗</span></a>
           </p>
         </div>
       </div>
@@ -356,11 +338,7 @@
   </main>
 
   <!-- ======= МУЗЫКА =======
-       Плеер берёт трек из script.js (раздел «НАШ ТРЕК»).
-       Хочешь, чтобы звучал полный трек, а не официальный отрывок, —
-       положи файл в music/panchiko.mp3 и укажи его в LOCAL_SRC. -->
-  <audio id="trackAudio" preload="metadata"></audio>
-
+       Полный трек играет официальный встроенный плеер Bandcamp (см. блок #track выше). -->
   <script src="script.js"></script>
 </body>
 </html>
