@@ -1,9 +1,9 @@
 /* ============================================================
    ОТКРЫТКА ДЛЯ ЛЕНОЧКИ  ·  script.js
-   1) звёздное небо (canvas)        4) зайчики (пиксельная анимация)
-   2) сердце из слов                5) плеер «наш трек» (полная версия)
-   3) торт со свечами               6) появление блоков при скролле
-                                    7) прогресс прокрутки, параллакс неба
+   0) заставка «открыть открытку»    4) зайчики (пиксельная анимация)
+   1) звёздное небо (canvas)         5) плеер «наш трек» (полная версия)
+   2) сердце из слов                 6) появление блоков при скролле
+   3) торт со свечами                7) прогресс прокрутки, параллакс неба
    ============================================================ */
 (() => {
   'use strict';
@@ -21,6 +21,60 @@
     const s = Math.sin(n * 127.1 + 311.7) * 43758.5453;
     return s - Math.floor(s);
   };
+
+  /* ---------- 0. ЗАСТАВКА: «ОТКРЫТЬ ОТКРЫТКУ» И ЗАПУСК МУЗЫКИ ----------
+     Браузеры не дают включить звук без действия человека, поэтому при входе
+     на сайт показывается заставка. Клик по «Открыть открытку» — это и есть
+     то действие: трек стартует в тот же миг, а заставка тает и открывает
+     открытку. Если браузер всё же разрешил автозапуск сам — музыка заиграет
+     сразу, заставка напишет «музыка уже играет ♥» и раскроется через пару
+     секунд. */
+  (function initIntro() {
+    const intro = $('#intro');
+    const openBtn = $('#introOpen');
+    const hint = $('#introHint');
+    const root = doc.documentElement;
+    if (!intro) { root.classList.remove('is-intro'); return; }
+
+    let opened = false;
+    let requested = false;
+    let autoTimer = 0;
+    let safetyTimer = 0;
+
+    function dismiss() {
+      if (opened) return;
+      opened = true;
+      clearTimeout(autoTimer);
+      clearTimeout(safetyTimer);
+      intro.classList.add('is-open');
+      intro.setAttribute('aria-hidden', 'true');
+      root.classList.remove('is-intro');
+      // после анимации убираем заставку совсем, чтобы она не мешала кликам и скринридерам
+      setTimeout(() => { intro.hidden = true; }, reduceMotion.matches ? 30 : 950);
+    }
+
+    function open() {
+      if (opened || requested) return;
+      requested = true;
+      if (hint) hint.textContent = 'включаем музыку…';
+      // запускаем трек прямо внутри клика — так браузер разрешает звук
+      doc.dispatchEvent(new CustomEvent('lenochka:open'));
+      // если плеер не успел загрузиться или звук не разрешили — всё равно открываем открытку
+      safetyTimer = setTimeout(() => { if (!opened) dismiss(); }, 3200);
+    }
+
+    openBtn?.addEventListener('click', open);
+
+    doc.addEventListener('lenochka:playing', () => {
+      if (opened) return;
+      // нажали кнопку — раскрываем открытку сразу, как только зазвучало
+      if (requested) { dismiss(); return; }
+      // автозапуск сработал сам — даём пару секунд полюбоваться заставкой
+      if (hint) hint.textContent = 'музыка уже играет ♥';
+      clearTimeout(autoTimer);
+      autoTimer = setTimeout(() => { if (!opened) dismiss(); }, reduceMotion.matches ? 400 : 2200);
+    });
+  })();
 
   /* ---------- 1. ЗВЁЗДНОЕ НЕБО ---------- */
   const sky = (() => {
@@ -488,9 +542,12 @@
   })();
 
   /* ---------- 5. НАШ ТРЕК: ПЛЕЕР ----------
-     Свой плеер в стиле открытки; звук берётся из официального аудиопотока
-     Panchiko — Topic на YouTube (полная версия, 4:22). Сам YouTube-плеер
-     спрятан за экраном (#ytAudio) и управляется кнопками нашего плеера. */
+     Свой плеер в стиле открытки. Звук берётся из официального аудиопотока
+     Panchiko — Topic на YouTube (полная версия, 4:22): сам YouTube-плеер
+     спрятан за экраном (#ytAudio), а управляет им наш плеер.
+     Если YouTube недоступен (например, index.html открыт двойным кликом
+     с диска — там нет HTTP-реферера), плеер сам переключается на официальный
+     30-секундный отрывок из iTunes, чтобы кнопка play никогда не была мёртвой. */
   (function initPlayer() {
     const box = $('#trackPlayer');
     const btn = $('#playBtn');
@@ -503,14 +560,19 @@
 
     const VIDEO_ID = '3dPvWnEpJJI'; // Panchiko — D>E>A>T>H>M>E>T>A>L (Panchiko - Topic)
     const FALLBACK_DURATION = 261.86;
+    const PREVIEW_SRC = 'https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview211/v4/de/43/b9/de43b986-50df-88d0-aa79-0d04d43524e7/mzaf_14366313128379069706.plus.aac.p.m4a';
     const NOTE = 'нажми play, и пусть этот вечер звучит именно так';
     const NOTE_ERROR = 'не получилось загрузить трек — открой его в Spotify';
 
-    let player = null;
+    let mode = 'yt';      // 'yt' — полная версия с YouTube, 'audio' — запасной отрывок
+    let player = null;    // YT.Player
+    let audio = null;     // <audio> для запасного отрывка
     let ready = false;
     let playing = false;
     let duration = FALLBACK_DURATION;
     let pendingPlay = false;
+    let openIntent = false;   // на заставке нажали «Открыть открытку»
+    let startedOnce = false;  // трек уже хоть раз зазвучал
     let dragging = false, dragRatio = 0, raf = 0;
 
     const fmt = (sec) => {
@@ -521,6 +583,11 @@
 
     if (dur) dur.textContent = fmt(duration);
 
+    const getTime = () => {
+      if (mode === 'audio') return audio ? (audio.currentTime || 0) : 0;
+      return player ? (player.getCurrentTime() || 0) : 0;
+    };
+
     function setProgress(k) {
       k = clamp(k, 0, 1);
       fill.style.transform = 'scaleX(' + k.toFixed(4) + ')';
@@ -529,9 +596,10 @@
     }
 
     function paint() {
-      if (!ready || dragging || !player) return;
+      if (!ready || dragging) return;
+      if (mode === 'yt' && !player) return;
       if (!isFinite(duration) || duration <= 0) return;
-      const t = Math.min(Math.max(0, player.getCurrentTime() || 0), duration);
+      const t = Math.min(Math.max(0, getTime()), duration);
       setProgress(t / duration);
       if (cur) cur.textContent = fmt(t);
       bar.setAttribute('aria-valuetext', fmt(t) + ' из ' + fmt(duration));
@@ -543,21 +611,21 @@
     }
 
     function setPlaying(on) {
+      const was = playing;
       playing = on;
       box.classList.toggle('is-playing', on);
       btn.setAttribute('aria-label', on ? 'Поставить трек на паузу' : 'Включить трек');
       btn.setAttribute('aria-pressed', String(on));
       cancelAnimationFrame(raf);
       if (on) raf = requestAnimationFrame(loop);
-    }
-
-    function markUnavailable() {
-      cancelAnimationFrame(raf);
-      playing = false;
-      box.classList.remove('is-playing');
-      box.classList.add('is-unavailable');
-      btn.disabled = true;
-      if (note) note.textContent = NOTE_ERROR;
+      if ('mediaSession' in navigator) {
+        try { navigator.mediaSession.playbackState = on ? 'playing' : 'paused'; } catch (err) { /* не критично */ }
+      }
+      // сообщаем заставке, что музыка зазвучала (тогда она раскрывает открытку)
+      if (on) {
+        startedOnce = true;
+        if (!was) doc.dispatchEvent(new CustomEvent('lenochka:playing'));
+      }
     }
 
     function previewRatio(k) {
@@ -569,11 +637,98 @@
       }
     }
 
-    /* --- загрузка официального YouTube-плеера --- */
-    const apiTimer = setTimeout(() => { if (!ready) markUnavailable(); }, 12000);
+    function seekTo(t) {
+      t = clamp(t, 0, Math.max(0, duration - 0.1));
+      if (mode === 'audio') {
+        if (audio) { try { audio.currentTime = t; } catch (err) { /* не критично */ } }
+      } else if (player) {
+        player.seekTo(t, true);
+      }
+    }
+
+    function finished() {
+      setPlaying(false);
+      cancelAnimationFrame(raf);
+      setProgress(1);
+      if (cur) cur.textContent = fmt(duration);
+      bar.setAttribute('aria-valuetext', fmt(duration) + ' из ' + fmt(duration));
+    }
+
+    function finalUnavailable() {
+      cancelAnimationFrame(raf);
+      playing = false;
+      box.classList.remove('is-playing');
+      box.classList.add('is-unavailable');
+      btn.disabled = true;
+      if (note) note.textContent = NOTE_ERROR;
+    }
+
+    function startPlayback() {
+      if (box.classList.contains('is-unavailable')) return;
+      if (!ready) { pendingPlay = true; return; }
+      pendingPlay = false;
+
+      if (mode === 'audio') {
+        if (!audio || !audio.paused) return;
+        if (audio.ended || audio.currentTime >= duration - 0.2) {
+          try { audio.currentTime = 0; } catch (err) { /* не критично */ }
+        }
+        const p = audio.play();
+        // браузер может не разрешить звук без клика — тогда заиграет по кнопке play
+        if (p && typeof p.catch === 'function') p.catch(() => {});
+        return;
+      }
+
+      if (!player) return;
+      const state = player.getPlayerState();
+      if (state === 1) return;
+      if (state === 0 || (player.getCurrentTime() || 0) >= duration - 0.25) {
+        player.seekTo(0, true);
+      }
+      player.playVideo();
+    }
+
+    function pausePlayback() {
+      if (mode === 'audio') {
+        if (audio) audio.pause();
+      } else if (player) {
+        player.pauseVideo();
+      }
+    }
+
+    /* --- запасной вариант: официальный 30-секундный отрывок из iTunes --- */
+    function startPreview() {
+      if (mode === 'audio') return;
+      mode = 'audio';
+      ready = false;
+      clearTimeout(apiTimer);
+      if (player && typeof player.destroy === 'function') {
+        try { player.destroy(); } catch (err) { /* не критично */ }
+      }
+      player = null;
+      audio = new Audio();
+      audio.preload = 'auto';
+      audio.addEventListener('loadedmetadata', () => {
+        if (isFinite(audio.duration) && audio.duration > 0) duration = audio.duration;
+        ready = true;
+        if (dur) dur.textContent = fmt(duration);
+        paint();
+        startPlayback(); // пробуем заиграть сразу; если браузер против — заиграет по кнопке
+      });
+      audio.addEventListener('play', () => setPlaying(true));
+      audio.addEventListener('pause', () => { setPlaying(false); paint(); });
+      audio.addEventListener('ended', finished);
+      audio.addEventListener('error', finalUnavailable);
+      audio.src = PREVIEW_SRC;
+      audio.load();
+    }
+
+    /* --- основной вариант: официальный YouTube-плеер --- */
+    const apiTimer = setTimeout(() => { if (!ready) startPreview(); }, 10000);
 
     window.onYouTubeIframeAPIReady = () => {
-      if (!window.YT || !window.YT.Player) { markUnavailable(); return; }
+      if (mode !== 'yt') return;
+      if (!window.YT || !window.YT.Player) { startPreview(); return; }
       player = new YT.Player('ytPlayer', {
         width: 320,
         height: 180,
@@ -589,6 +744,7 @@
         },
         events: {
           onReady: () => {
+            if (mode !== 'yt') return;
             clearTimeout(apiTimer);
             ready = true;
             const d = player.getDuration();
@@ -596,26 +752,20 @@
             if (dur) dur.textContent = fmt(duration);
             if (note) note.textContent = NOTE;
             paint();
-            if (pendingPlay) {
-              pendingPlay = false;
-              player.playVideo();
-            }
+            startPlayback(); // пробуем включить музыку сразу при открытии сайта
           },
           onStateChange: (e) => {
+            if (mode !== 'yt') return;
             if (e.data === 1) {
               setPlaying(true);
             } else if (e.data === 2) {
               setPlaying(false);
               paint();
             } else if (e.data === 0) {
-              setPlaying(false);
-              cancelAnimationFrame(raf);
-              setProgress(1);
-              if (cur) cur.textContent = fmt(duration);
-              bar.setAttribute('aria-valuetext', fmt(duration) + ' из ' + fmt(duration));
+              finished();
             }
           },
-          onError: markUnavailable,
+          onError: () => startPreview(),
         },
       });
     };
@@ -623,23 +773,27 @@
     const tag = doc.createElement('script');
     tag.src = 'https://www.youtube.com/iframe_api';
     tag.async = true;
-    tag.onerror = () => { clearTimeout(apiTimer); markUnavailable(); };
+    tag.onerror = () => startPreview();
     doc.head.appendChild(tag);
 
     /* --- play / pause --- */
     btn.addEventListener('click', () => {
       if (box.classList.contains('is-unavailable')) return;
-      if (!ready || !player) { pendingPlay = true; return; }
-      const state = player.getPlayerState();
-      if (state === 1) {
-        player.pauseVideo();
-      } else {
-        if (state === 0 || player.getCurrentTime() >= duration - 0.25) {
-          player.seekTo(0, true);
-        }
-        player.playVideo();
-      }
+      if (playing) pausePlayback();
+      else startPlayback();
     });
+
+    /* --- заставка попросила открыть открытку со звуком --- */
+    doc.addEventListener('lenochka:open', () => {
+      openIntent = true;
+      startPlayback();
+    });
+    // если с первого клика звук не успел запуститься (плеер ещё грузился или браузер
+    // попросил ещё один жест) — пробуем при первом же касании или клавише, но только
+    // пока трек ни разу не заиграл, чтобы потом не мешать паузе
+    const retryStart = () => { if (openIntent && !startedOnce) startPlayback(); };
+    doc.addEventListener('pointerdown', retryStart, true);
+    doc.addEventListener('keydown', retryStart, true);
 
     /* --- перемотка: клик, перетаскивание, клавиатура --- */
     const ratioFrom = (e) => {
@@ -665,9 +819,9 @@
       if (!dragging) return;
       dragging = false;
       bar.classList.remove('is-dragging');
-      if (ready && player) {
+      if (ready) {
         const target = Math.min(dragRatio * duration, Math.max(0, duration - 0.1));
-        player.seekTo(target, true);
+        seekTo(target);
         previewRatio(dragRatio);
         setTimeout(paint, 220);
       }
@@ -677,11 +831,11 @@
     window.addEventListener('pointerup', () => { if (dragging) finishDrag(); });
 
     bar.addEventListener('keydown', (e) => {
-      if (!ready || !player || box.classList.contains('is-unavailable')) return;
+      if (!ready || box.classList.contains('is-unavailable')) return;
       if (!isFinite(duration) || duration <= 0) return;
       let handled = true;
       let target = null;
-      const t = player.getCurrentTime() || 0;
+      const t = getTime();
       if (e.key === 'ArrowRight' || e.key === 'ArrowUp') target = Math.min(duration, t + 2);
       else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') target = Math.max(0, t - 2);
       else if (e.key === 'Home') target = 0;
@@ -691,7 +845,7 @@
       if (handled) {
         e.preventDefault();
         if (target !== null) {
-          player.seekTo(target, true);
+          seekTo(target);
           previewRatio(target / duration);
           setTimeout(paint, 220);
         }
@@ -705,8 +859,15 @@
           title: 'D>E>A>T>H>M>E>T>A>L',
           artist: 'Panchiko',
         });
-        navigator.mediaSession.setActionHandler('play', () => { if (player && ready && player.getPlayerState() !== 1) player.playVideo(); });
-        navigator.mediaSession.setActionHandler('pause', () => { if (player && ready) player.pauseVideo(); });
+        navigator.mediaSession.setActionHandler('play', () => {
+          if (!ready) return;
+          if (mode === 'audio' && audio && audio.paused) { const p = audio.play(); if (p && p.catch) p.catch(() => {}); }
+          else if (mode === 'yt' && player && player.getPlayerState() !== 1) player.playVideo();
+        });
+        navigator.mediaSession.setActionHandler('pause', () => {
+          if (mode === 'audio' && audio) audio.pause();
+          else if (mode === 'yt' && player) player.pauseVideo();
+        });
       } catch (err) { /* просто без метаданных */ }
     }
   })();
