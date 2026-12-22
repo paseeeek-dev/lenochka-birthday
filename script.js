@@ -1,8 +1,9 @@
 /* ============================================================
    ОТКРЫТКА ДЛЯ ЛЕНОЧКИ  ·  script.js
    1) звёздное небо (canvas)        4) зайчики (пиксельная анимация)
-   2) сердце из слов                5) появление блоков при скролле
-   3) торт со свечами               6) прогресс прокрутки, параллакс неба
+   2) сердце из слов                5) плеер «наш трек» (полная версия)
+   3) торт со свечами               6) появление блоков при скролле
+                                    7) прогресс прокрутки, параллакс неба
    ============================================================ */
 (() => {
   'use strict';
@@ -486,7 +487,231 @@
     }
   })();
 
-  /* ---------- 5. ПОЯВЛЕНИЕ БЛОКОВ ПРИ ПРОКРУТКЕ ---------- */
+  /* ---------- 5. НАШ ТРЕК: ПЛЕЕР ----------
+     Свой плеер в стиле открытки; звук берётся из официального аудиопотока
+     Panchiko — Topic на YouTube (полная версия, 4:22). Сам YouTube-плеер
+     спрятан за экраном (#ytAudio) и управляется кнопками нашего плеера. */
+  (function initPlayer() {
+    const box = $('#trackPlayer');
+    const btn = $('#playBtn');
+    const bar = $('#trackBar');
+    const fill = $('#trackFill');
+    const cur = $('#timeCur');
+    const dur = $('#timeDur');
+    const note = $('#trackNote');
+    if (!box || !btn || !bar || !fill) return;
+
+    const VIDEO_ID = '3dPvWnEpJJI'; // Panchiko — D>E>A>T>H>M>E>T>A>L (Panchiko - Topic)
+    const FALLBACK_DURATION = 261.86;
+    const NOTE = 'нажми play, и пусть этот вечер звучит именно так';
+    const NOTE_ERROR = 'не получилось загрузить трек — открой его в Spotify';
+
+    let player = null;
+    let ready = false;
+    let playing = false;
+    let duration = FALLBACK_DURATION;
+    let pendingPlay = false;
+    let dragging = false, dragRatio = 0, raf = 0;
+
+    const fmt = (sec) => {
+      if (!isFinite(sec) || sec < 0) sec = 0;
+      const s = Math.floor(sec);
+      return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+    };
+
+    if (dur) dur.textContent = fmt(duration);
+
+    function setProgress(k) {
+      k = clamp(k, 0, 1);
+      fill.style.transform = 'scaleX(' + k.toFixed(4) + ')';
+      bar.style.setProperty('--p', k.toFixed(4));
+      bar.setAttribute('aria-valuenow', String(Math.round(k * 100)));
+    }
+
+    function paint() {
+      if (!ready || dragging || !player) return;
+      if (!isFinite(duration) || duration <= 0) return;
+      const t = Math.min(Math.max(0, player.getCurrentTime() || 0), duration);
+      setProgress(t / duration);
+      if (cur) cur.textContent = fmt(t);
+      bar.setAttribute('aria-valuetext', fmt(t) + ' из ' + fmt(duration));
+    }
+
+    function loop() {
+      paint();
+      if (playing) raf = requestAnimationFrame(loop);
+    }
+
+    function setPlaying(on) {
+      playing = on;
+      box.classList.toggle('is-playing', on);
+      btn.setAttribute('aria-label', on ? 'Поставить трек на паузу' : 'Включить трек');
+      btn.setAttribute('aria-pressed', String(on));
+      cancelAnimationFrame(raf);
+      if (on) raf = requestAnimationFrame(loop);
+    }
+
+    function markUnavailable() {
+      cancelAnimationFrame(raf);
+      playing = false;
+      box.classList.remove('is-playing');
+      box.classList.add('is-unavailable');
+      btn.disabled = true;
+      if (note) note.textContent = NOTE_ERROR;
+    }
+
+    function previewRatio(k) {
+      k = clamp(k, 0, 1);
+      setProgress(k);
+      if (isFinite(duration)) {
+        if (cur) cur.textContent = fmt(k * duration);
+        bar.setAttribute('aria-valuetext', fmt(k * duration) + ' из ' + fmt(duration));
+      }
+    }
+
+    /* --- загрузка официального YouTube-плеера --- */
+    const apiTimer = setTimeout(() => { if (!ready) markUnavailable(); }, 12000);
+
+    window.onYouTubeIframeAPIReady = () => {
+      if (!window.YT || !window.YT.Player) { markUnavailable(); return; }
+      player = new YT.Player('ytPlayer', {
+        width: 320,
+        height: 180,
+        videoId: VIDEO_ID,
+        playerVars: {
+          playsinline: 1,
+          controls: 0,
+          disablekb: 1,
+          modestbranding: 1,
+          rel: 0,
+          fs: 0,
+          iv_load_policy: 3,
+        },
+        events: {
+          onReady: () => {
+            clearTimeout(apiTimer);
+            ready = true;
+            const d = player.getDuration();
+            if (isFinite(d) && d > 0) duration = d;
+            if (dur) dur.textContent = fmt(duration);
+            if (note) note.textContent = NOTE;
+            paint();
+            if (pendingPlay) {
+              pendingPlay = false;
+              player.playVideo();
+            }
+          },
+          onStateChange: (e) => {
+            if (e.data === 1) {
+              setPlaying(true);
+            } else if (e.data === 2) {
+              setPlaying(false);
+              paint();
+            } else if (e.data === 0) {
+              setPlaying(false);
+              cancelAnimationFrame(raf);
+              setProgress(1);
+              if (cur) cur.textContent = fmt(duration);
+              bar.setAttribute('aria-valuetext', fmt(duration) + ' из ' + fmt(duration));
+            }
+          },
+          onError: markUnavailable,
+        },
+      });
+    };
+
+    const tag = doc.createElement('script');
+    tag.src = 'https://www.youtube.com/iframe_api';
+    tag.async = true;
+    tag.onerror = () => { clearTimeout(apiTimer); markUnavailable(); };
+    doc.head.appendChild(tag);
+
+    /* --- play / pause --- */
+    btn.addEventListener('click', () => {
+      if (box.classList.contains('is-unavailable')) return;
+      if (!ready || !player) { pendingPlay = true; return; }
+      const state = player.getPlayerState();
+      if (state === 1) {
+        player.pauseVideo();
+      } else {
+        if (state === 0 || player.getCurrentTime() >= duration - 0.25) {
+          player.seekTo(0, true);
+        }
+        player.playVideo();
+      }
+    });
+
+    /* --- перемотка: клик, перетаскивание, клавиатура --- */
+    const ratioFrom = (e) => {
+      const r = bar.getBoundingClientRect();
+      return r.width ? clamp((e.clientX - r.left) / r.width, 0, 1) : 0;
+    };
+
+    bar.addEventListener('pointerdown', (e) => {
+      if (!ready || box.classList.contains('is-unavailable') || e.button > 0) return;
+      dragging = true;
+      dragRatio = ratioFrom(e);
+      bar.classList.add('is-dragging');
+      try { bar.setPointerCapture(e.pointerId); } catch (err) { /* не критично */ }
+      previewRatio(dragRatio);
+      e.preventDefault();
+    });
+    bar.addEventListener('pointermove', (e) => {
+      if (!dragging) return;
+      dragRatio = ratioFrom(e);
+      previewRatio(dragRatio);
+    });
+    function finishDrag() {
+      if (!dragging) return;
+      dragging = false;
+      bar.classList.remove('is-dragging');
+      if (ready && player) {
+        const target = Math.min(dragRatio * duration, Math.max(0, duration - 0.1));
+        player.seekTo(target, true);
+        previewRatio(dragRatio);
+        setTimeout(paint, 220);
+      }
+    }
+    bar.addEventListener('pointerup', finishDrag);
+    bar.addEventListener('pointercancel', finishDrag);
+    window.addEventListener('pointerup', () => { if (dragging) finishDrag(); });
+
+    bar.addEventListener('keydown', (e) => {
+      if (!ready || !player || box.classList.contains('is-unavailable')) return;
+      if (!isFinite(duration) || duration <= 0) return;
+      let handled = true;
+      let target = null;
+      const t = player.getCurrentTime() || 0;
+      if (e.key === 'ArrowRight' || e.key === 'ArrowUp') target = Math.min(duration, t + 2);
+      else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') target = Math.max(0, t - 2);
+      else if (e.key === 'Home') target = 0;
+      else if (e.key === 'End') target = Math.max(0, duration - 0.1);
+      else if (e.key === ' ' || e.key === 'Enter') btn.click();
+      else handled = false;
+      if (handled) {
+        e.preventDefault();
+        if (target !== null) {
+          player.seekTo(target, true);
+          previewRatio(target / duration);
+          setTimeout(paint, 220);
+        }
+      }
+    });
+
+    /* --- экран блокировки (если браузер поддерживает) --- */
+    if ('mediaSession' in navigator && 'MediaMetadata' in window) {
+      try {
+        navigator.mediaSession.metadata = new MediaMetadata({
+          title: 'D>E>A>T>H>M>E>T>A>L',
+          artist: 'Panchiko',
+        });
+        navigator.mediaSession.setActionHandler('play', () => { if (player && ready && player.getPlayerState() !== 1) player.playVideo(); });
+        navigator.mediaSession.setActionHandler('pause', () => { if (player && ready) player.pauseVideo(); });
+      } catch (err) { /* просто без метаданных */ }
+    }
+  })();
+
+  /* ---------- 6. ПОЯВЛЕНИЕ БЛОКОВ ПРИ ПРОКРУТКЕ ---------- */
   (function initReveal() {
     const els = $$('[data-reveal]');
     if (!els.length) return;
@@ -510,7 +735,7 @@
     els.forEach((el) => io.observe(el));
   })();
 
-  /* ---------- 6. ПРОГРЕСС ПРОКРУТКИ И ПАРАЛЛАКС НЕБА ---------- */
+  /* ---------- 7. ПРОГРЕСС ПРОКРУТКИ И ПАРАЛЛАКС НЕБА ---------- */
   (function initScrollFx() {
     const bar = $('#progressBar');
     const topbar = $('.topbar');
