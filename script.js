@@ -213,7 +213,7 @@
   const heroEl = $('#hero');
 
   const heartState = { rx: 0, ry: 0, tx: 0, ty: 0, lastW: 0, visible: true };
-  const WORD_KINDS = ['love', 'love', 'love', 'soft', 'love', 'name', 'love', 'soft'];
+  const WORD_KINDS = ['love', 'you', 'name', 'love', 'you', 'love', 'you', 'name'];
 
   function buildHeart() {
     if (!heartBtn || !heartWords) return;
@@ -233,7 +233,7 @@
     const frag = doc.createDocumentFragment();
     for (let i = 0; i < count; i++) {
       const kind = WORD_KINDS[i % WORD_KINDS.length];
-      const text = kind === 'name' ? 'Леночка' : kind === 'soft' ? (i % 16 === 3 ? 'родная' : 'моя') : 'люблю';
+      const text = kind === 'name' ? 'Леночка' : kind === 'you' ? 'тебя' : 'люблю';
 
       // кардиоида: x = 16·sin³t, y = −(13·cos t − 5·cos 2t − 2·cos 3t − cos 4t)
       const t = (i / count) * TAU;
