@@ -1,0 +1,6 @@
+services:
+  - type: web
+    name: lenochka-birthday
+    runtime: static
+    buildCommand: ""
+    staticPublishPath: .
