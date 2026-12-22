@@ -16,11 +16,7 @@
 ## Как посмотреть сейчас
 
 - Самый простой способ: открыть `index.html` двойным кликом (нужен интернет — подгружаются шрифты, превью трека и звёзды).
-- Или поднять локальный сервер из папки проекта:
-
-```bash
-npx serve .
-```
+- Или открыть онлайн-версию: https://paseeeek-dev.github.io/lenochka-birthday/
 
 ## Что где менять
 
@@ -46,7 +42,7 @@ npx serve .
   const LOCAL_SRC = 'music/panchiko.mp3';
   ```
 
-  Учти: если репозиторий на GitHub публичный, файл трека сможет скачать любой. Для полного трека лучше приватный репозиторий (или слушать его только локально, а на сайте оставить отрывок).
+  Учти: репозиторий на GitHub публичный (так работает бесплатный GitHub Pages), поэтому файл трека в нём сможет скачать любой. Полный трек лучше не коммитить в публичный репозиторий: положи файл только локально (и добавь `music/` в `.gitignore`) или оставь на сайте официальный отрывок.
 - Если Apple-превью однажды перестанет открываться, плеер сам покажет кнопку «Послушать целиком в Spotify». Ссылку на превью при желании можно заменить в `PREVIEW_SRC`.
 
 ## Зайчики
@@ -66,40 +62,37 @@ lenochka-birthday/
 ├── index.html        — разметка и все тексты
 ├── style.css         — стили и адаптив
 ├── script.js         — вся анимация и логика
-├── render.yaml       — конфиг для деплоя на Render
+├── render.yaml       — запасной конфиг для деплоя на Render (не используется)
 ├── README.md
 └── assets/
     ├── bunnies/      — 3 кадра зайчиков
     └── og-cover.jpg  — обложка 1200×630 для превью ссылки
 ```
 
-## Публикация на GitHub
+## Где живёт открытка
 
-Репозиторий уже инициализирован локально и закоммичен (ветка `main`). Осталось опубликовать его на GitHub — проще всего через **GitHub Desktop**, который уже установлен и залогинен:
+- **Сайт:** https://paseeeek-dev.github.io/lenochka-birthday/
+- **Репозиторий:** https://github.com/paseeeek-dev/lenochka-birthday (публичный — иначе бесплатный GitHub Pages не работает)
+- Хостинг — **GitHub Pages**: ветка `main`, папка `/` (корень). Сборка не нужна.
+- Любой `git push` в `main` автоматически обновляет сайт через минуту-две.
 
-1. Открыть GitHub Desktop → **File → Add Local Repository…** → выбрать папку `lenochka-birthday`.
-2. Нажать **Publish repository**.
-3. Название, например, `lenochka-birthday`. Если не хочешь, чтобы открытка была видна всем — оставь галочку **Keep this code private**.
-4. Нажать **Publish repository** ещё раз.
-
-Альтернатива через командную строку (если установлен Git):
+Обновить вручную: GitHub Desktop → `Push origin`, либо:
 
 ```bash
-git remote add origin https://github.com/paseeeek-dev/lenochka-birthday.git
-git push -u origin main
+git add -A
+git commit -m "Что изменилось"
+git push
 ```
 
-## Деплой на Render
+## Запасной вариант — Render
+
+Если GitHub Pages когда-нибудь перестанет устраивать, в проекте лежит `render.yaml`:
 
 1. Зайти на [render.com](https://render.com) → **New +** → **Blueprint** (или **Static Site**).
-2. Подключить GitHub-репозиторий с открыткой.
-3. Render сам прочитает `render.yaml`:
-   - тип: **Static Site**;
-   - build command: пустой (сборка не нужна);
-   - publish directory: `.` (корень репозитория).
+2. Подключить репозиторий `lenochka-birthday`.
+3. Render прочитает `render.yaml`: тип **Static Site**, build command пустой, publish directory `.`.
    При ручной настройке выставь эти же значения.
-4. После деплоя появится адрес вида `https://lenochka-birthday.onrender.com`.
-5. По желанию: в `index.html` в `<head>` есть закомментированные строки `og:image` — подставь туда свой адрес и раскомментируй, тогда в Telegram / WhatsApp / VK у ссылки появится обложка `assets/og-cover.jpg`.
+4. После деплоя появится адрес вида `https://lenochka-birthday.onrender.com` — тогда `og:image` и `og:url` в `index.html` стоит поменять на новый адрес.
 
 ## Мелочи
 
